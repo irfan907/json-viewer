@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic JSON Viewer</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            padding: 20px;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            grid-column: 1 / -1;
+        }
+        
+        h1 {
+            font-weight: 300;
+            font-size: 2.5rem;
+            color: #2c3e50;
+            margin-bottom: 10px;
+        }
+        
+        .description {
+            color: #7f8c8d;
+            font-size: 1.1rem;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        
+        .input-section, .output-section {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            padding: 25px;
+        }
+        
+        h2 {
+            font-size: 1.5rem;
+            color: #3498db;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #f1f1f1;
+        }
+        
+        textarea {
+            width: 100%;
+            height: 300px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-family: 'Fira Code', 'Monaco', 'Cascadia Code', monospace;
+            font-size: 14px;
+            resize: vertical;
+            margin-bottom: 15px;
+            line-height: 1.5;
+        }
+        
+        button {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: background 0.3s ease;
+        }
+        
+        button:hover {
+            background: #2980b9;
+        }
+        
+        .json-container {
+            overflow-x: auto;
+            max-height: 500px;
+            padding: 10px;
+            border: 1px solid #eee;
+            border-radius: 6px;
+            background: #fafafa;
+        }
+        
+        /* JSON Tree Styling */
+        .json-tree {
+            --indent: 30px;
+            --arrow-size: 6px;
+            counter-reset: line;
+            font-family: 'Fira Code', 'Monaco', 'Cascadia Code', monospace;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        
+        .json-item {
+            position: relative;
+            padding-left: var(--indent);
+            display: block;
+        }
+        
+        .json-item::before {
+            counter-increment: line;
+            content: counter(line);
+            position: absolute;
+            left: 0;
+            color: #95a5a6;
+            width: 25px;
+            text-align: right;
+            padding-right: 10px;
+            font-size: 12px;
+        }
+        
+        .toggle {
+            position: absolute;
+            left: calc(var(--indent) - 15px);
+            top: 7px;
+            width: 0;
+            height: 0;
+            border-top: var(--arrow-size) solid transparent;
+            border-bottom: var(--arrow-size) solid transparent;
+            border-left: var(--arrow-size) solid #3498db;
+            cursor: pointer;
+            transition: transform 0.2s ease;
+        }
+        
+        .collapsed .toggle {
+            transform: rotate(90deg);
+        }
+        
+        .collapsible {
+            position: relative;
+        }
+        
+        .collapsible .content {
+            display: block;
+            height: auto;
+            opacity: 1;
+            transition: all 0.3s ease;
+        }
+        
+        .collapsed .content {
+            display: none;
+            height: 0;
+            opacity: 0;
+        }
+        
+        .key {
+            color: #8e44ad;
+            font-weight: 600;
+        }
+        
+        .key::after {
+            content: ":";
+            color: #2c3e50;
+            margin-right: 5px;
+        }
+        
+        .string {
+            color: #e74c3c;
+        }
+        
+        .number {
+            color: #f39c12;
+        }
+        
+        .boolean {
+            color: #9b59b6;
+        }
+        
+        .null {
+            color: #7f8c8d;
+        }
+        
+        .bracket, .brace {
+            color: #2c3e50;
+            font-weight: bold;
+        }
+        
+        .collapsible > .bracket,
+        .collapsible > .brace {
+            cursor: pointer;
+        }
+        
+        footer {
+            text-align: center;
+            color: #7f8c8d;
+            font-size: 0.9rem;
+            margin-top: 40px;
+            grid-column: 1 / -1;
+        }
+        
+        .error {
+            color: #e74c3c;
+            margin-top: 10px;
+            font-weight: 500;
+        }
+        
+        @media (max-width: 900px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+            
+            .json-tree {
+                font-size: 12px;
+            }
+            
+            h1 {
+                font-size: 2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Dynamic JSON Viewer</h1>
+            <p class="description">Paste your JSON in the left panel and view it as a collapsible tree structure on the right</p>
+        </header>
+        
+        <section class="input-section">
+            <h2>Input JSON</h2>
+            <textarea id="json-input" placeholder='Paste your JSON here...'>{
+  "name": "John Doe",
+  "age": 30,
+  "isStudent": false,
+  "address": {
+    "street": "123 Main St",
+    "city": "Anytown",
+    "country": "USA"
+  },
+  "hobbies": ["reading", "hiking", "photography"],
+  "education": {
+    "highSchool": {
+      "name": "Anytown High School",
+      "graduationYear": 2010
+    },
+    "college": {
+      "name": "State University",
+      "graduationYear": 2014,
+      "degree": "Bachelor of Science"
+    }
+  }
+}</textarea>
+            <button id="render-btn">Render JSON</button>
+            <div id="error-msg" class="error"></div>
+        </section>
+        
+        <section class="output-section">
+            <h2>Formatted JSON</h2>
+            <div class="json-container">
+                <div class="json-tree" id="json-output"></div>
+            </div>
+        </section>
+        
+        <footer>
+            <p>Created with HTML, CSS, and JavaScript | Click on arrows to expand/collapse</p>
+        </footer>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const jsonInput = document.getElementById('json-input');
+            const renderBtn = document.getElementById('render-btn');
+            const jsonOutput = document.getElementById('json-output');
+            const errorMsg = document.getElementById('error-msg');
+            
+            // Render the initial JSON
+            renderJson(JSON.parse(jsonInput.value));
+            
+            // Add event listener to the render button
+            renderBtn.addEventListener('click', function() {
+                try {
+                    const jsonData = JSON.parse(jsonInput.value);
+                    errorMsg.textContent = '';
+                    renderJson(jsonData);
+                } catch (error) {
+                    errorMsg.textContent = 'Invalid JSON: ' + error.message;
+                }
+            });
+            
+            // Function to render JSON data
+            function renderJson(data) {
+                jsonOutput.innerHTML = '';
+                const tree = createTreeElement(data, true);
+                jsonOutput.appendChild(tree);
+                
+                // Add event listeners to all toggle buttons
+                jsonOutput.querySelectorAll('.toggle').forEach(toggle => {
+                    toggle.addEventListener('click', function() {
+                        this.parentElement.classList.toggle('collapsed');
+                    });
+                });
+            }
+            
+            // Function to create a tree element from data
+            function createTreeElement(data, isRoot = false) {
+                const fragment = document.createDocumentFragment();
+                
+                if (typeof data === 'object' && data !== null) {
+                    const isArray = Array.isArray(data);
+                    const container = document.createElement('div');
+                    container.className = 'collapsible';
+                    
+                    // Create toggle button
+                    const toggle = document.createElement('div');
+                    toggle.className = 'toggle';
+                    
+                    // Create opening bracket/brace
+                    const openingBracket = document.createElement('span');
+                    openingBracket.className = isArray ? 'bracket' : 'brace';
+                    openingBracket.textContent = isArray ? '[' : '{';
+                    
+                    // Add toggle and opening bracket
+                    container.appendChild(toggle);
+                    container.appendChild(openingBracket);
+                    
+                    // Create content container
+                    const content = document.createElement('div');
+                    content.className = 'content';
+                    
+                    // Add items for each property
+                    const keys = Object.keys(data);
+                    keys.forEach((key, index) => {
+                        const item = document.createElement('div');
+                        item.className = 'json-item';
+                        
+                        // Add key for objects (not for arrays)
+                        if (!isArray) {
+                            const keySpan = document.createElement('span');
+                            keySpan.className = 'key';
+                            keySpan.textContent = `"${key}"`;
+                            item.appendChild(keySpan);
+                        }
+                        
+                        // Add value
+                        const value = data[key];
+                        if (typeof value === 'object' && value !== null) {
+                            const nestedElement = createTreeElement(value);
+                            item.appendChild(nestedElement);
+                        } else {
+                            const valueSpan = document.createElement('span');
+                            valueSpan.className = typeof value;
+                            if (typeof value === 'string') {
+                                valueSpan.textContent = `"${value}"`;
+                            } else if (value === null) {
+                                valueSpan.textContent = 'null';
+                            } else {
+                                valueSpan.textContent = value;
+                            }
+                            item.appendChild(valueSpan);
+                        }
+                        
+                        // Add comma if not the last item
+                        if (index < keys.length - 1) {
+                            const comma = document.createTextNode(',');
+                            item.appendChild(comma);
+                        }
+                        
+                        content.appendChild(item);
+                    });
+                    
+                    // Create closing bracket/brace
+                    const closingBracket = document.createElement('div');
+                    closingBracket.className = 'json-item';
+                    const bracket = document.createElement('span');
+                    bracket.className = isArray ? 'bracket' : 'brace';
+                    bracket.textContent = isArray ? ']' : '}';
+                    closingBracket.appendChild(bracket);
+                    
+                    // Add all elements to container
+                    container.appendChild(content);
+                    fragment.appendChild(container);
+                    fragment.appendChild(closingBracket);
+                    
+                } else {
+                    // Handle primitive values
+                    const item = document.createElement('div');
+                    item.className = 'json-item';
+                    
+                    const valueSpan = document.createElement('span');
+                    valueSpan.className = typeof data;
+                    if (typeof data === 'string') {
+                        valueSpan.textContent = `"${data}"`;
+                    } else if (data === null) {
+                        valueSpan.textContent = 'null';
+                    } else {
+                        valueSpan.textContent = data;
+                    }
+                    
+                    item.appendChild(valueSpan);
+                    fragment.appendChild(item);
+                }
+                
+                return fragment;
+            }
+        });
+    </script>
+</body>
+</html>
